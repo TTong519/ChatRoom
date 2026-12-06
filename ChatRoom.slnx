@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="ChatRoom/ChatRoom.csproj" />
+  <Project Path="LibraryDB/DBLib.csproj" />
+</Solution>
