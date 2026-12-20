@@ -4,7 +4,7 @@
     {
         public string Content { get; set; }
         public DateTime Timestamp { get; set; }
-        public User Sender { get; set; }
-        public Room Room { get; set; }
+        public Guid UserGUID { get; set; }
+        public Guid RoomGUID { get; set; }
     }
 }
