@@ -1,23 +1,32 @@
 ﻿using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using ChatRoom.Models;
+using SharedLib.Models;
 using Microsoft.Data.SqlClient;
 using System.Text;
 using System.Security.Cryptography;
+using SharedLib.DTClasses;
 using static ChatRoom.Shared;
 
 namespace ChatRoom.Controllers
 {
-    [Route("api/[controller]")]
     [ApiController]
+    [Route("[controller]")]
     public class RoomController : ControllerBase
     {
         [HttpGet("GetMessages")]
-        public ActionResult<Room> GetMessages(Room room)
+        public ActionResult<Room> GetMessages([FromBody] RoomUserDat messageData)
         {
+            if (!isLogin(messageData.User))
+            {
+                return BadRequest("User is not logged in.");
+            }
+            if (messageData.User.Rooms == null || !messageData.User.Rooms.Any(r => r.RoomGUID == messageData.Room.RoomGUID))
+            {
+                return BadRequest("User is not in the specified room.");
+            }
             SqlConnection Connection = new SqlConnection(ConnectionString);
             SqlCommand command = new SqlCommand("SELECT * FROM Messages WHERE RoomGUID = @roomguid", Connection);
-            command.Parameters.AddWithValue("@roomguid", room.RoomGUID);
+            command.Parameters.AddWithValue("@roomguid", messageData.Room.RoomGUID);
             Connection.Open();
             SqlDataReader reader = command.ExecuteReader();
             List<Message> messages = new List<Message>();
@@ -33,15 +42,23 @@ namespace ChatRoom.Controllers
                 messages.Add(message);
             }
             Connection.Close();
-            room.Messages = messages;
-            return room;
+            messageData.Room.Messages = messages;
+            return messageData.Room;
         }
         [HttpGet("GetUsers")]
-        public ActionResult<Room> GetUsers(Room room)
+        public ActionResult<Room> GetUsers([FromBody] RoomUserDat userData)
         {
+            if (!isLogin(userData.User))
+            {
+                return BadRequest("User is not logged in.");
+            }
+            if (userData.User.Rooms == null || !userData.User.Rooms.Any(r => r.RoomGUID == userData.Room.RoomGUID))
+            {
+                return BadRequest("User is not in the specified room.");
+            }
             SqlConnection Connection = new SqlConnection(ConnectionString);
             SqlCommand command = new SqlCommand("SELECT * FROM UserRooms WHERE RoomGUID = @roomguid", Connection);
-            command.Parameters.AddWithValue("@roomguid", room.RoomGUID);
+            command.Parameters.AddWithValue("@roomguid", userData.Room.RoomGUID);
             Connection.Open();
             SqlDataReader reader = command.ExecuteReader();
             List<User> users = new List<User>();
@@ -55,11 +72,11 @@ namespace ChatRoom.Controllers
                 users.Add(user);
             }
             Connection.Close();
-            room.Users = users;
-            return room;
+            userData.Room.Users = users;
+            return userData.Room;
         }
         [HttpGet("GetRoom")]
-        public ActionResult<Room> GetRoom(string roomName)
+        public ActionResult<Room> GetRoom([FromBody] string roomName)
         {
             SqlConnection Connection = new SqlConnection(ConnectionString);
             SqlCommand command = new SqlCommand("SELECT * FROM Rooms WHERE RoomName = @roomName", Connection);
@@ -86,12 +103,16 @@ namespace ChatRoom.Controllers
             }
         }
         [HttpGet("CreateRoom")]
-        public ActionResult<Room> CreateRoom(string roomName, string description)
+        public ActionResult<Room> CreateRoom([FromBody] RoomDat roomData)
         {
+            if (!isLogin(roomData.User))
+            {
+                return BadRequest("User is not logged in.");
+            }
             SqlConnection Connection = new SqlConnection(ConnectionString);
             SqlCommand command = new SqlCommand("INSERT INTO Rooms (RoomName, Description, RoomGUID) VALUES (@roomName, @description, @roomguid)", Connection);
-            command.Parameters.AddWithValue("@roomName", roomName);
-            command.Parameters.AddWithValue("@description", description);
+            command.Parameters.AddWithValue("@roomName", roomData.RoomName);
+            command.Parameters.AddWithValue("@description", roomData.Description);
             command.Parameters.AddWithValue("@roomguid", Guid.NewGuid());
             Connection.Open();
             command.ExecuteNonQuery();

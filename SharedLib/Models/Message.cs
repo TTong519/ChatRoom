@@ -1,4 +1,4 @@
-﻿namespace ChatRoom.Models
+﻿namespace SharedLib.Models
 {
     public class Message
     {

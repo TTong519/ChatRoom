@@ -1,4 +1,6 @@
 <Solution>
+  <Project Path="ChatClient/ChatClient.csproj" Id="a64fb89d-187f-4775-b390-ea76e1e7e1f4" />
   <Project Path="ChatRoom/ChatRoom.csproj" />
   <Project Path="LibraryDB/DBLib.csproj" />
+  <Project Path="SharedLib/SharedLib.csproj" Id="933d1d4c-6b11-42b3-9e5d-531aefbd3c9e" />
 </Solution>
