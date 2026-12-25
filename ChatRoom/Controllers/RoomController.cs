@@ -34,10 +34,11 @@ namespace ChatRoom.Controllers
             {
                 Message message = new Message
                 {
-                    Content = (string)reader["MessageText"],
+                    Content = (string)reader["Content"],
                     UserGUID = (Guid)reader["UserGUID"],
                     RoomGUID = (Guid)reader["RoomGUID"],
-                    Timestamp = (DateTime)reader["Timestamp"]
+                    Timestamp = (DateTime)reader["Timestamp"],
+                    MessageGUID = (Guid)reader["MessageGUID"]
                 };
                 messages.Add(message);
             }
@@ -61,17 +62,34 @@ namespace ChatRoom.Controllers
             command.Parameters.AddWithValue("@roomguid", userData.Room.RoomGUID);
             Connection.Open();
             SqlDataReader reader = command.ExecuteReader();
-            List<User> users = new List<User>();
+            List<Guid> userGuids = new List<Guid>();
             while (reader.Read())
             {
-                User user = new User
-                {
-                    Username = (string)reader["Username"],
-                    UserGUID = (Guid)reader["UserGUID"]
-                };
-                users.Add(user);
+                userGuids.Add((Guid)reader["UserGUID"]);
             }
             Connection.Close();
+            SqlCommand getCommand = new SqlCommand("SELECT * FROM Users WHERE UserGUID = @userguid", Connection);
+            List<User> users = new List<User>();
+            foreach (Guid userGuid in userGuids)
+            {
+                getCommand.Parameters.Clear();
+                getCommand.Parameters.AddWithValue("@userguid", userGuid);
+                Connection.Open();
+                SqlDataReader getReader = getCommand.ExecuteReader();
+                if (getReader.Read())
+                {
+                    User user = new User
+                    {
+                        Username = (string)getReader["Username"],
+                        UserGUID = (Guid)getReader["UserGUID"],
+                        Password = default,
+                        Salt = default,
+                        Rooms = new()
+                    };
+                    users.Add(user);
+                }
+                Connection.Close();
+            }
             userData.Room.Users = users;
             return userData.Room;
         }
@@ -79,7 +97,7 @@ namespace ChatRoom.Controllers
         public ActionResult<Room> GetRoom([FromBody] string roomName)
         {
             SqlConnection Connection = new SqlConnection(ConnectionString);
-            SqlCommand command = new SqlCommand("SELECT * FROM Rooms WHERE RoomName = @roomName", Connection);
+            SqlCommand command = new SqlCommand("SELECT * FROM Rooms WHERE Name = @roomName", Connection);
             command.Parameters.AddWithValue("@roomName", roomName);
             Connection.Open();
             SqlDataReader reader = command.ExecuteReader();
@@ -87,9 +105,11 @@ namespace ChatRoom.Controllers
             {
                 Room room = new Room
                 {
-                    RoomName = (string)reader["RoomName"],
+                    Name = (string)reader["Name"],
                     Description = (string)reader["Description"],
-                    RoomGUID = (Guid)reader["RoomGUID"]
+                    RoomGUID = (Guid)reader["RoomGUID"],
+                    Users = new(),
+                    Messages = new()
                 };
                 reader.Close();
                 Connection.Close();
@@ -102,6 +122,27 @@ namespace ChatRoom.Controllers
                 return NotFound();
             }
         }
+        [HttpGet("JoinRoom")]
+        public ActionResult<Room> JoinRoom([FromBody] RoomDat roomData)
+        {
+            if (!isLogin(roomData.User))
+            {
+                return BadRequest("User is not logged in.");
+            }
+            SqlConnection Connection = new SqlConnection(ConnectionString);
+            SqlCommand command = new SqlCommand("SELECT RoomGUID FROM Rooms WHERE Name = @roomname", Connection);
+            command.Parameters.AddWithValue("@roomname", roomData.RoomName);
+            Connection.Open();
+            Guid roomGuid = (Guid)command.ExecuteScalar();
+            Connection.Close();
+            command = new SqlCommand("INSERT INTO UserRooms (UserGUID, RoomGUID) VALUES (@userguid, @roomguid)", Connection);
+            command.Parameters.AddWithValue("@userguid", roomData.User.UserGUID);
+            command.Parameters.AddWithValue("@roomguid", roomGuid);
+            Connection.Open();
+            command.ExecuteNonQuery();
+            Connection.Close();
+            return Ok();
+        }
         [HttpGet("CreateRoom")]
         public ActionResult<Room> CreateRoom([FromBody] RoomDat roomData)
         {
@@ -110,7 +151,7 @@ namespace ChatRoom.Controllers
                 return BadRequest("User is not logged in.");
             }
             SqlConnection Connection = new SqlConnection(ConnectionString);
-            SqlCommand command = new SqlCommand("INSERT INTO Rooms (RoomName, Description, RoomGUID) VALUES (@roomName, @description, @roomguid)", Connection);
+            SqlCommand command = new SqlCommand("INSERT INTO Rooms (Name, Description, RoomGUID) VALUES (@roomName, @description, @roomguid)", Connection);
             command.Parameters.AddWithValue("@roomName", roomData.RoomName);
             command.Parameters.AddWithValue("@description", roomData.Description);
             command.Parameters.AddWithValue("@roomguid", Guid.NewGuid());

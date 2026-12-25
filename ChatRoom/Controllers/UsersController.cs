@@ -17,11 +17,12 @@ namespace ChatRoom.Controllers
         public ActionResult SendMessage([FromBody] MessageDat messageData)
         {
             SqlConnection Connection = new SqlConnection(ConnectionString);
-            SqlCommand command = new SqlCommand("INSERT INTO Messages (MessageText, UserGUID, RoomGUID, Timestamp) VALUES (@messagetext, @userguid, @roomguid, @timestamp)", Connection);
+            SqlCommand command = new SqlCommand("INSERT INTO Messages (Content, UserGUID, RoomGUID, Timestamp, MessageGUID) VALUES (@messagetext, @userguid, @roomguid, @timestamp, @messageguid)", Connection);
             command.Parameters.AddWithValue("@messagetext", messageData.Content);
             command.Parameters.AddWithValue("@userguid", messageData.User.UserGUID);
             command.Parameters.AddWithValue("@roomguid", messageData.Room.RoomGUID);
             command.Parameters.AddWithValue("@timestamp", DateTime.UtcNow);
+            command.Parameters.AddWithValue("@messageguid", Guid.NewGuid());
             if(!isLogin(messageData.User))
             {
                 return BadRequest("User is not logged in.");
@@ -48,7 +49,10 @@ namespace ChatRoom.Controllers
                 User user = new User
                 {
                     Username = (string)reader["Username"],
-                    UserGUID = (Guid)reader["UserGUID"]
+                    UserGUID = (Guid)reader["UserGUID"],
+                    Password = default,
+                    Salt = default,
+                    Rooms = new()
                 };
                 reader.Close();
                 Connection.Close();
@@ -69,18 +73,35 @@ namespace ChatRoom.Controllers
             command.Parameters.AddWithValue("@userguid", user.UserGUID);
             Connection.Open();
             SqlDataReader reader = command.ExecuteReader();
-            List<Room> rooms = new List<Room>();
+            List<Guid> roomGuids = new List<Guid>();
             while (reader.Read())
             {
-                Room room = new Room
-                {
-                    RoomName = (string)reader["RoomName"],
-                    Description = (string)reader["Description"],
-                    RoomGUID = (Guid)reader["RoomGUID"]
-                };
-                rooms.Add(room);
+                roomGuids.Add((Guid)reader["RoomGUID"]);
             }
             Connection.Close();
+            SqlCommand getCommand = new SqlCommand("SELECT * FROM Rooms WHERE RoomGUID = @roomguid", Connection);
+            List<Room> rooms = new List<Room>();
+            foreach (Guid roomGuid in roomGuids)
+            {
+                getCommand.Parameters.Clear();
+                getCommand.Parameters.AddWithValue("@roomguid", roomGuid);
+                Connection.Open();
+                SqlDataReader getReader = getCommand.ExecuteReader();
+                if (getReader.Read())
+                {
+                    Room room = new Room
+                    {
+                        Name = (string)getReader["Name"],
+                        Description = (string)getReader["Description"],
+                        RoomGUID = (Guid)getReader["RoomGUID"],
+                        Users = new(),
+                        Messages = new()
+                    };
+                    if (user.Rooms == null) user.Rooms = new List<Room>();
+                    rooms.Add(room);
+                }
+                Connection.Close();
+            }
             user.Rooms = rooms;
             return user;
         }
@@ -101,7 +122,8 @@ namespace ChatRoom.Controllers
                     Username = (string)reader["Username"],
                     Password = (byte[])reader["Password"],
                     Salt = (byte[])reader["Salt"],
-                    UserGUID = (Guid)reader["UserGUID"]
+                    UserGUID = (Guid)reader["UserGUID"],
+                    Rooms = new()
                 };
                 reader.Close();
                 Connection.Close();
